@@ -10,10 +10,10 @@
     "content-management"
   ],
   "license": "MIT",
-  "homepage": "https://obscreen.io",
+  "homepage": "https://obscreen.com",
   "author": {
     "name": "Obscreen",
-    "email": "hello@obscreen.io"
+    "email": "hello@obscreen.com"
   },
   "repository": {
     "type": "git",

@@ -12,7 +12,7 @@ export class ObscreenApi implements ICredentialType {
 	icon: Icon = { light: 'file:obscreen.svg', dark: 'file:obscreen.svg', };
 	// Uses the link to this tutorial as an example
 	// Replace with your own docs links when building your own nodes
-	documentationUrl = 'https://docs.obscreen.io/';
+	documentationUrl = 'https://docs.obscreen.com/';
 	properties: INodeProperties[] = [
 		{
 			displayName: 'Instance URL',
@@ -22,8 +22,8 @@ export class ObscreenApi implements ICredentialType {
 			typeOptions: {
 				url: true,
 			},
-			default: 'https://demo.obscreen.io',
-			description: 'Your Obscreen instance URL. For Obscreen Cloud users use your domain (e.g. https://your_domain.obscreen.io)',
+			default: 'https://demo.obscreen.com',
+			description: 'Your Obscreen instance URL. For Obscreen Cloud users use your domain (e.g. https://your_domain.obscreen.com)',
 			placeholder: 'Enter your instance URL here.',
 		},
 		{

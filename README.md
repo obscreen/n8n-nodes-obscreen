@@ -105,7 +105,7 @@ npm start
 ## Resources
 
 * [n8n community nodes documentation](https://docs.n8n.io/integrations/community-nodes/)
-* [Obscreen documentation](https://docs.obscreen.io/)
+* [Obscreen documentation](https://docs.obscreen.com/)
 
 ## Version history
 
