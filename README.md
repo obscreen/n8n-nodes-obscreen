@@ -109,6 +109,9 @@ npm start
 
 ## Version history
 
+### 1.1.3
+- Use obscreen.com for the default instance URL and documentation links
+
 ### 1.1.2
 - Using new duration mode for create and update slide objects
 
