@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
 
 jobs:
   publish:
@@ -32,11 +33,12 @@ jobs:
         run: npm ci
 
       - name: Check tag matches package version
+        if: github.ref_type == 'tag'
         run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
 
       - name: Publish
         run: |
           [ -n "$NPM_TOKEN" ] && npm config set //registry.npmjs.org/:_authToken "$NPM_TOKEN"
-          npm publish --provenance --access public
+          npm publish --provenance --access public --loglevel verbose
         env:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
