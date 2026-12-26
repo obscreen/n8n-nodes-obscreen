@@ -64,7 +64,7 @@ To use this node, you need to authenticate with your Obscreen Instance. You will
 
 This node is compatible with n8n version 0.150.0 and above. It has been tested with n8n 1.113.
 
-Version 2 needs an Obscreen Studio newer than 2026.12.56, whose API was renamed. Keep version 1.1.3 for the earlier ones.
+Version 2 needs Obscreen Studio 2026.12.57 or later, whose API was renamed. Keep version 1.1.3 for the earlier ones.
 
 ## Usage
 
@@ -116,7 +116,7 @@ npm start
 ## Version history
 
 ### 2.0.0
-- Needs an Obscreen Studio newer than 2026.12.56, whose API was renamed
+- Needs Obscreen Studio 2026.12.57 or later, whose API was renamed
 - Cover the whole API: screens, broadcasts, working hours, video walls, notifications, clients, map zones, workspaces, users, teams, settings, plugins, single sign-on, license, system, profile and search
 - Add every field of the contents, content folders and playlists, and cron scheduling for the regular slides
 - Pick the workspace to work in
