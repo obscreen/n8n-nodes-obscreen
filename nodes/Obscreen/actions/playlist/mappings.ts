@@ -28,6 +28,10 @@ export const playlistMappings: Record<string, ResourceMapperField> = {
                 value: 'timesync',
             },
             {
+                name: 'Server Sync',
+                value: 'serversync',
+            },
+            {
                 name: 'Random',
                 value: 'random',
             },

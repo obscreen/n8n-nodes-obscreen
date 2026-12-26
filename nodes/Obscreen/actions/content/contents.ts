@@ -1,10 +1,12 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import type { IExecuteFunctions, INodeProperties } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
-import { buildApiUrl, executeApiRequest, getResourceId, newResourceLocator, nonEmptyString } from '../../utils';
+import { buildApiUrl, executeApiRequest, getResourceId, newFormData, newResourceLocator, nonEmptyString } from '../../utils';
+import { appendFile, readExtraFields, requestWithExtraFields } from '../generic/execute';
 export { searchContents, searchContentTypes } from './search';
 
-const BINARY_TYPES = ['picture', 'video'];
-const TEXT_TYPES = ['url', 'youtube', 'html', 'text', 'external_storage', 'playlist_embed'];
+/** The types made of a file, and the one which takes either a file or a text. */
+const BINARY_TYPES = ['excel', 'pdf', 'picture', 'video'];
+const FILE_TYPES = [...BINARY_TYPES, 'html'];
 
 export const contentOperations: INodeProperties[] = [
 	{
@@ -253,9 +255,7 @@ export const contentParameters: INodeProperties[] = [
 			show: {
 				resource: ['contents'],
 				operation: ['create'],
-			},
-			hide: {
-				contentType: [...TEXT_TYPES, ''],
+				contentType: FILE_TYPES,
 			},
 		},
 	},
@@ -294,50 +294,28 @@ export const contentParameters: INodeProperties[] = [
 
 export async function executeContentOperation(
 	this: IExecuteFunctions,
-	item: INodeExecutionData,
 	itemIndex: number,
 	resource: string,
-	operation: string
-): Promise<INodeExecutionData[]> {
-	try {
-		const returnData = [];
+	operation: string,
+): Promise<any> {
+	const resourceOperations: Record<string, Function> = {
+		create: createContent,
+		delete: deleteContent,
+		get: getContent,
+		getAll: getAllContents,
+		getLocation: getContentLocation,
+		getTypes: getContentTypes,
+		update: updateContent,
+	};
 
-		for (let i = 0; i < this.getInputData().length; i++) {
-		const resourceOperations: Record<string, Function> = {
-			create: createContent.bind(this),
-			delete: deleteContent.bind(this),
-			get: getContent.bind(this),
-			getAll: getAllContents.bind(this),
-			getLocation: getContentLocation.bind(this),
-			getTypes: getContentTypes.bind(this),
-			update: updateContent.bind(this),
-		};
-
-			const operationFunction = resourceOperations[operation];
-			if (!operationFunction) {
-				throw new NodeOperationError(this.getNode(), `The operation "${operation}" is not supported`);
-			}
-
-			const operationData = await operationFunction.call(this, i, resource, operation);
-			
-			if (Array.isArray(operationData)) {
-				returnData.push(...operationData);
-			} else {
-				returnData.push(operationData);
-			}
-		}
-
-		return returnData.map(data => ({ json: data }));
-	} catch (error) {
-		if (this.continueOnFail()) {
-			return [{ json: { error: error.message }, pairedItem: itemIndex }];
-		} else {
-			throw error;
-		}
+	const operationFunction = resourceOperations[operation];
+	if (!operationFunction) {
+		throw new NodeOperationError(this.getNode(), `The operation "${operation}" is not supported`, { itemIndex });
 	}
+
+	return await operationFunction.call(this, itemIndex, resource, operation);
 }
 
-const getFormDataClass = () => { try { return eval('require')('form-data'); } catch { try { return eval('require')('form-data'); } catch { return null; } } };
 async function createContent(
 	this: IExecuteFunctions,
 	itemIndex: number,
@@ -352,24 +330,16 @@ async function createContent(
 	const location = this.getNodeParameter('location', itemIndex, '') as string;
 	const object = this.getNodeParameter('object', itemIndex, '') as string;
 
-	const endpoint = '/api/contents/';
-
-	// Utiliser FormData de manière cachée
-	const FormDataClass = getFormDataClass();
-	if (!FormDataClass) {
-		throw new NodeOperationError(this.getNode(), 'FormData not available');
-	}
-	
-	const body = new FormDataClass();
+	const body = newFormData.call(this);
 	body.append('name', name);
 	body.append('type', type);
 
 	switch (folderAttachMode) {
 		case 'pickFromList':
-			body.append('parent_folder_id', getResourceId(folderId));
+			body.append('folder_id', getResourceId(folderId));
 			break;
 		case 'absolutePath':
-			body.append('parent_folder_path', path);
+			body.append('folder_path', path);
 			break;
 	}
 
@@ -377,20 +347,17 @@ async function createContent(
 		body.append('location', location);
 	}
 
-	if (BINARY_TYPES.includes(type)) {
-		const binaryData = this.helpers.assertBinaryData(itemIndex, object);
-		if (!binaryData) {
-			throw new NodeOperationError(this.getNode(), 'Binary data is required');
-		}
-		const binaryDataBuffer = await this.helpers.getBinaryDataBuffer(itemIndex, object);
-		body.append('object', binaryDataBuffer, {
-			filename: binaryData.fileName || 'file',
-			contentType: binaryData.mimeType || 'application/octet-stream',
-			knownLength: binaryDataBuffer.length,
-		});
+	const extra = readExtraFields.call(this, itemIndex);
+	for (const [field, value] of Object.entries(extra.body)) {
+		body.append(field, String(value));
 	}
 
-	const response = await executeApiRequest.call(this, 'POST', endpoint, body, true);
+	const hasFile = Boolean(this.getInputData()[itemIndex].binary?.[object]);
+	if (BINARY_TYPES.includes(type) || (FILE_TYPES.includes(type) && hasFile)) {
+		await appendFile.call(this, body, 'object', object || 'data', itemIndex);
+	}
+
+	const response = await executeApiRequest.call(this, 'POST', '/api/contents', body, true);
 	return response;
 }
 
@@ -405,7 +372,7 @@ async function deleteContent(
 	const contentId = getResourceId(contentIdValue);
 
 	const endpoint = `/api/contents/${contentId}`;
-	await executeApiRequest.call(this, 'DELETE', endpoint);
+	await requestWithExtraFields.call(this, 'DELETE', endpoint, {}, itemIndex);
 	return { deleted: true };
 }
 
@@ -468,7 +435,7 @@ async function getContentLocation(
 	const contentIdValue = this.getNodeParameter('contentId', itemIndex, '') as any;
 	const contentId = getResourceId(contentIdValue);
 
-	const endpoint = `/api/contents/location/${contentId}`;
+	const endpoint = `/api/contents/${contentId}/location`;
 	const response = await executeApiRequest.call(this, 'GET', endpoint);
 	return response;
 }
@@ -502,6 +469,6 @@ async function updateContent(
 
 	const endpoint = `/api/contents/${contentId}`;
 
-	const response = await executeApiRequest.call(this, 'PUT', endpoint, body);
+	const response = await requestWithExtraFields.call(this, 'PUT', endpoint, body, itemIndex);
 	return response;
 }

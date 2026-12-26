@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-obscreen",
-  "version": "1.1.3",
+  "version": "2.0.0",
   "description": "N8N community node for Obscreen digital signage platform",
   "keywords": [
     "n8n-community-node-package",
@@ -26,6 +26,7 @@
   "scripts": {
     "build": "npx rimraf dist && tsc && gulp build:icons",
     "dev": "tsc --watch",
+    "generate": "node scripts/generate-operations.js",
     "format": "prettier nodes credentials --write",
     "lint": "eslint nodes credentials package.json",
     "lintfix": "eslint nodes credentials package.json --fix",

@@ -1,5 +1,6 @@
-import type { IExecuteFunctions, ILoadOptionsFunctions, INodeExecutionData, INodeProperties, ResourceMapperFields } from 'n8n-workflow';
+import type { IExecuteFunctions, ILoadOptionsFunctions, INodeProperties, ResourceMapperFields } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
+import { requestWithExtraFields } from '../generic/execute';
 import { playlistMappings } from './mappings';
 import { executeApiRequest, getResourceId, newResourceMapper, newResourceLocator, nonEmptyString } from '../../utils';
 export { searchPlaylists } from './search';
@@ -135,47 +136,26 @@ export async function playlistUpdateMappingColumns(this: ILoadOptionsFunctions):
 
 export async function executePlaylistOperation(
 	this: IExecuteFunctions,
-	item: INodeExecutionData,
 	itemIndex: number,
 	resource: string,
-	operation: string
-): Promise<INodeExecutionData[]> {
-	try {
-		const returnData = [];
+	operation: string,
+): Promise<any> {
+	const resourceOperations: Record<string, Function> = {
+		create: createPlaylist,
+		delete: deletePlaylist,
+		get: getPlaylist,
+		getAll: getAllPlaylists,
+		getNotifications: getPlaylistNotifications,
+		getSlides: getPlaylistSlides,
+		update: updatePlaylist,
+	};
 
-		for (let i = 0; i < this.getInputData().length; i++) {
-			const resourceOperations: Record<string, Function> = {
-				create: createPlaylist.bind(this),
-				delete: deletePlaylist.bind(this),
-				get: getPlaylist.bind(this),
-				getAll: getAllPlaylists.bind(this),
-				getNotifications: getPlaylistNotifications.bind(this),
-				getSlides: getPlaylistSlides.bind(this),
-				update: updatePlaylist.bind(this),
-			};
-
-			const operationFunction = resourceOperations[operation];
-			if (!operationFunction) {
-				throw new NodeOperationError(this.getNode(), `The operation "${operation}" is not supported`);
-			}
-
-			const operationData = await operationFunction.call(this, i, resource, operation);
-			
-			if (Array.isArray(operationData)) {
-				returnData.push(...operationData);
-			} else {
-				returnData.push(operationData);
-			}
-		}
-
-		return returnData.map(data => ({ json: data }));
-	} catch (error) {
-		if (this.continueOnFail()) {
-			return [{ json: { error: error.message }, pairedItem: itemIndex }];
-		} else {
-			throw error;
-		}
+	const operationFunction = resourceOperations[operation];
+	if (!operationFunction) {
+		throw new NodeOperationError(this.getNode(), `The operation "${operation}" is not supported`, { itemIndex });
 	}
+
+	return await operationFunction.call(this, itemIndex, resource, operation);
 }
 
 async function createPlaylist(
@@ -185,7 +165,7 @@ async function createPlaylist(
 	operation: string
 ): Promise<any> {
 	const name = this.getNodeParameter('name', itemIndex, '') as string;
-	const fields = (this.getNodeParameter('fields', itemIndex, {}) as any).value;
+	const fields = (this.getNodeParameter('fields', itemIndex, {}) as any).value ?? {};
 
 	const body: Record<string, any> = {
 		name,
@@ -200,7 +180,7 @@ async function createPlaylist(
 
 	const endpoint = '/api/playlists/';
 
-	const response = await executeApiRequest.call(this, 'POST', endpoint, body);
+	const response = await requestWithExtraFields.call(this, 'POST', endpoint, body, itemIndex);
 	return response;
 }
 
@@ -214,7 +194,7 @@ async function deletePlaylist(
 	const playlistId = getResourceId(playlistIdValue);
 
 	const endpoint = `/api/playlists/${playlistId}`;
-	await executeApiRequest.call(this, 'DELETE', endpoint);
+	await requestWithExtraFields.call(this, 'DELETE', endpoint, {}, itemIndex);
 	return { deleted: true };
 }
 
@@ -281,7 +261,7 @@ async function updatePlaylist(
 ): Promise<any> {
 	const playlistIdValue = this.getNodeParameter('playlistId', itemIndex, '') as any;
 	const playlistId = getResourceId(playlistIdValue);
-	const fields = (this.getNodeParameter('fields', itemIndex, {}) as any).value;
+	const fields = (this.getNodeParameter('fields', itemIndex, {}) as any).value ?? {};
 
 	const body: Record<string, any> = {};
 
@@ -298,6 +278,6 @@ async function updatePlaylist(
 
 	const endpoint = `/api/playlists/${playlistId}`;
 
-	const response = await executeApiRequest.call(this, 'PUT', endpoint, body);
+	const response = await requestWithExtraFields.call(this, 'PUT', endpoint, body, itemIndex);
 	return response;
 }

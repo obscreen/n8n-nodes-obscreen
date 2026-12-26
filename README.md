@@ -22,41 +22,33 @@ Follow the [installation guide](https://docs.n8n.io/integrations/community-nodes
 
 ## Operations
 
-> Content
-- List all contents
-- Add new content
-- Update existing content
-- Delete content
-- Get content
-- Get content location
-- Get available content types
+The node covers the whole API of Obscreen Studio.
 
-> Content Folder
-- List all content folders
-- Add new content folder
-- Update a folder
-- Delete a folder
-- Move multiple contents to a folder
-
-> Playlist
-- List all playlists
-- Add a playlist
-- Update existing playlist
-- Delete playlist
-- Get playlist
-- Get regular slides associated with playlist
-- Get notifications slides associated with playlist
-
-> Slide
-- List all slides
-- Add a regular slide
-- Add a notification slide
-- Update existing slide
-- Delete slide
-- Get slide
-
-> Process
-- Refresh player
+| Resource | Operations |
+|---|---|
+| **Authentication** | Get, Update |
+| **Broadcast** | Add Screens, Create, Delete, Duplicate, Get, Get Many, Get Screens, Get Video Wall, Get Working Hours, Identify Screens, Refresh Screens, Remove Screen, Reset Video Wall, Reset Working Hours, Set Video Wall, Set Working Hours, Update |
+| **Client** | Delete, Get, Get Many, Identify, Refresh, Update |
+| **Content** | Create, Create From Template, Delete, Delete Many, Get, Get Location, Get Many, Get Stream State, Get Templates, Get Type, Get Types, Get Widget Parameters, Move Many, Update |
+| **Content Folder** | Create, Delete, Get, Get Many, Move Folder, Move Many Content Folder, Update |
+| **License** | Delete, Get, Synchronize, Update |
+| **Map Zone** | Create, Delete, Get Many, Update |
+| **Notification** | Create, Delete, Duplicate, Get, Get Many, Update |
+| **Playlist** | Create, Create Starter, Delete, Duplicate, Get, Get Many, Get Playlist Notifications, Get Playlist Slides, Update |
+| **Plugin** | Get, Get Many, Update |
+| **Process** | Refresh Player |
+| **Profile** | Get, Update |
+| **Screen** | Create, Delete, Get, Get Browsers, Get Device Settings, Get Many, Get Working Hours, Identify, Move Many, Pair, Refresh, Refresh All, Reset Working Hours, Save Browser as Screen, Send Command, Set Working Hours, Update, Update Clock, Update Device Setting |
+| **Screen Folder** | Create, Delete, Get, Get Many, Get by Path, Update |
+| **Search** | Search Objects, Search Places |
+| **Setting** | Delete File, Get Many, Set File, Update |
+| **Single Sign-On** | Delete, Get Many, Test, Update |
+| **Slide** | Create, Delete, Duplicate, Get, Get Many, Update, Update Fields, Update Many, Update Positions |
+| **System** | Get, Get Live Streaming State, Reset Start Counter, Restart, Restart Live Streaming, Update |
+| **Team** | Add Users, Create, Delete, Duplicate, Get, Get Many, Remove User, Update |
+| **User** | Create, Delete, Get, Get Many, Move Many, Update |
+| **User Folder** | Create, Delete, Get, Get Many, Get by Path, Update |
+| **Workspace** | Add User, Create, Delete, Get, Get Current, Get Many, Get Users, Remove User, Update |
 
 ## Credentials
 
@@ -70,13 +62,27 @@ To use this node, you need to authenticate with your Obscreen Instance. You will
 
 ## Compatibility
 
-This node is compatible with n8n version 0.150.0 and above. It has been tested with the latest version of n8n.
+This node is compatible with n8n version 0.150.0 and above. It has been tested with n8n 1.113.
+
+Version 2 needs an Obscreen Studio newer than 2026.12.56, whose API was renamed. Keep version 1.1.3 for the earlier ones.
 
 ## Usage
 
-This node allows you to manage your Obscreen Instance using the Core API plugin. You can create, update, delete, get, get many, get types, get location contents, content folders, playlists, slides, and processes.
+This node allows you to manage your Obscreen Instance using the Core API plugin. Everything the Studio administers is there: contents, playlists, slides, notifications, screens, broadcasts, working hours, users, settings and more.
+
+- The user of the API key needs the role each operation asks for, as in the Studio: a **Content Manager** can't reach the screens, for example.
+- **Options > Workspace** runs an operation in another workspace than the default one.
+- A field left out of **Additional Fields** or **Update Fields** keeps its value. Added and left blank, it is cleared.
 
 ## Development
+
+Most operations are generated from the API schema of Obscreen Studio. After a change of the API, run:
+
+```bash
+npm run generate -- ../obscreen-studio/resources/api/schema.json
+```
+
+It fails when an operation of the API has no place in the node: add it to `scripts/generate-operations.js`, then run it again.
 
 To develop this node, you can use the following commands:
 
@@ -108,6 +114,16 @@ npm start
 * [Obscreen documentation](https://docs.obscreen.com/)
 
 ## Version history
+
+### 2.0.0
+- Needs an Obscreen Studio newer than 2026.12.56, whose API was renamed
+- Cover the whole API: screens, broadcasts, working hours, video walls, notifications, clients, map zones, workspaces, users, teams, settings, plugins, single sign-on, license, system, profile and search
+- Add every field of the contents, content folders and playlists, and cron scheduling for the regular slides
+- Pick the workspace to work in
+- Send the file of the PDF, Excel and HTML contents
+- Run each operation once per input item, instead of once per item for each item
+- Get Many on content folders gives one item per folder
+- Show the reason the API gives when it refuses a request
 
 ### 1.1.3
 - Use obscreen.com for the default instance URL and documentation links

@@ -1,4 +1,4 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import type { IExecuteFunctions, INodeProperties } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 import { 
 	executeApiRequest, 
@@ -10,6 +10,7 @@ import {
 	validateDayOfWeek,
 	newResourceLocator
 } from '../../utils';
+import { parseJson } from '../generic/values';
 export { searchSlides } from './search';
 
 export const slideOperations: INodeProperties[] = [
@@ -77,7 +78,7 @@ export const slideOperations: INodeProperties[] = [
 		displayOptions: {
 			show: {
 				resource: ['slides'],
-				operation: ['create', 'update'],
+				operation: ['create', 'update', 'get', 'delete'],
 			},
 		},
 		options: [
@@ -150,6 +151,11 @@ export const slideParameters: INodeProperties[] = [
 				name: 'Always in Loop',
 				value: 'loop',
 				description: 'Play continuously in loop',
+			},
+			{
+				name: 'Cron',
+				value: 'cron',
+				description: 'Schedule using cron expressions',
 			},
 			{
 				name: 'Date & Time',
@@ -400,12 +406,28 @@ export const slideParameters: INodeProperties[] = [
 		name: 'cronStart',
 		type: 'string',
 		default: '',
-		placeholder: 'e.g. 0 9 * * * * *',
-		description: 'Cron expression for notification scheduling start (format: * * * * * * *)',
+		placeholder: 'e.g. 0 9 * * 1',
+		description: 'When the slide starts (format: minute hour day month weekday [year])',
 		displayOptions: {
 			show: {
 				resource: ['slides'],
 				operation: ['create', 'update'],
+				schedulingStart: ['cron'],
+			},
+		},
+	},
+	{
+		displayName: 'Cron End Expression',
+		name: 'cronEnd',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. 0 18 * * 5',
+		description: 'When the slide stops (format: minute hour day month weekday [year])',
+		displayOptions: {
+			show: {
+				resource: ['slides'],
+				operation: ['create', 'update'],
+				slideMode: ['regular'],
 				schedulingStart: ['cron'],
 			},
 		},
@@ -543,46 +565,25 @@ async function getAllSlides(this: IExecuteFunctions, itemIndex: number): Promise
 
 export async function executeSlideOperation(
 	this: IExecuteFunctions,
-	item: INodeExecutionData,
 	itemIndex: number,
 	resource: string,
-	operation: string
-): Promise<INodeExecutionData[]> {
-	try {
-		const returnData = [];
+	operation: string,
+): Promise<any> {
+	const resourceOperations: Record<string, Function> = {
+		create: createSlide,
+		delete: deleteSlide,
+		get: getSlide,
+		getAll: getAllSlides,
+		update: updateSlide,
+		updatePositions: updateSlidePositions,
+	};
 
-		for (let i = 0; i < this.getInputData().length; i++) {
-		const resourceOperations: Record<string, Function> = {
-			create: createSlide.bind(this),
-			delete: deleteSlide.bind(this),
-			get: getSlide.bind(this),
-			getAll: getAllSlides.bind(this),
-			update: updateSlide.bind(this),
-			updatePositions: updateSlidePositions.bind(this),
-		};
-
-			const operationFunction = resourceOperations[operation];
-			if (!operationFunction) {
-				throw new NodeOperationError(this.getNode(), `The operation "${operation}" is not supported`);
-			}
-
-			const operationData = await operationFunction.call(this, i, resource, operation);
-			
-			if (Array.isArray(operationData)) {
-				returnData.push(...operationData);
-			} else {
-				returnData.push(operationData);
-			}
-		}
-
-		return returnData.map(data => ({ json: data }));
-	} catch (error) {
-		if (this.continueOnFail()) {
-			return [{ json: { error: error.message }, pairedItem: itemIndex }];
-		} else {
-			throw error;
-		}
+	const operationFunction = resourceOperations[operation];
+	if (!operationFunction) {
+		throw new NodeOperationError(this.getNode(), `The operation "${operation}" is not supported`, { itemIndex });
 	}
+
+	return await operationFunction.call(this, itemIndex, resource, operation);
 }
 
 async function createSlide(
@@ -659,9 +660,18 @@ async function createSlide(
 		
 		if (cronStart) {
 			if (!isValidCronExpression(cronStart)) {
-				throw new NodeOperationError(this.getNode(), 'Invalid cron expression format. Use * * * * * * * format');
+				throw new NodeOperationError(this.getNode(), 'Invalid cron expression format. Use minute hour day month weekday [year]');
 			}
 			body.cron_start = cronStart;
+		}
+
+		const cronEnd = this.getNodeParameter('cronEnd', itemIndex, '') as string;
+
+		if (cronEnd) {
+			if (!isValidCronExpression(cronEnd)) {
+				throw new NodeOperationError(this.getNode(), 'Invalid cron expression format. Use minute hour day month weekday [year]');
+			}
+			body.cron_end = cronEnd;
 		}
 	}
 
@@ -681,7 +691,7 @@ async function createSlide(
 		}
 	}
 
-	const endpoint = `/api/slides/${slideMode === 'regular' ? '' : 'notifications'}`;
+	const endpoint = slideMode === 'regular' ? '/api/slides' : '/api/notifications';
 
 	const response = await executeApiRequest.call(this, 'POST', endpoint, body);
 	return response;
@@ -696,7 +706,8 @@ async function deleteSlide(
 	const slideIdValue = this.getNodeParameter('slideId', itemIndex, '') as any;
 	const slideId = getResourceId(slideIdValue);
 
-	const endpoint = `/api/slides/${slideId}`;
+	const slideMode = this.getNodeParameter('slideMode', itemIndex, 'regular') as string;
+	const endpoint = `/api/${slideMode === 'regular' ? 'slides' : 'notifications'}/${slideId}`;
 	await executeApiRequest.call(this, 'DELETE', endpoint);
 	return { deleted: true };
 }
@@ -710,7 +721,8 @@ async function getSlide(
 	const slideIdValue = this.getNodeParameter('slideId', itemIndex, '') as any;
 	const slideId = getResourceId(slideIdValue);
 
-	const endpoint = `/api/slides/${slideId}`;
+	const slideMode = this.getNodeParameter('slideMode', itemIndex, 'regular') as string;
+	const endpoint = `/api/${slideMode === 'regular' ? 'slides' : 'notifications'}/${slideId}`;
 	const response = await executeApiRequest.call(this, 'GET', endpoint);
 	return response;
 }
@@ -790,9 +802,18 @@ async function updateSlide(
 		
 		if (cronStart) {
 			if (!isValidCronExpression(cronStart)) {
-				throw new NodeOperationError(this.getNode(), 'Invalid cron expression format. Use * * * * * * * format');
+				throw new NodeOperationError(this.getNode(), 'Invalid cron expression format. Use minute hour day month weekday [year]');
 			}
 			body.cron_start = cronStart;
+		}
+
+		const cronEnd = this.getNodeParameter('cronEnd', itemIndex, '') as string;
+
+		if (cronEnd) {
+			if (!isValidCronExpression(cronEnd)) {
+				throw new NodeOperationError(this.getNode(), 'Invalid cron expression format. Use minute hour day month weekday [year]');
+			}
+			body.cron_end = cronEnd;
 		}
 	}
 
@@ -812,7 +833,7 @@ async function updateSlide(
 		}
 	}
 
-	const endpoint = `/api/slides/${slideMode === 'regular' ? '' : 'notifications/'}${slideId}`;
+	const endpoint = `/api/${slideMode === 'regular' ? 'slides' : 'notifications'}/${slideId}`;
 
 	const response = await executeApiRequest.call(this, 'PUT', endpoint, body);
 	return response;
@@ -824,17 +845,12 @@ async function updateSlidePositions(
 	resource: string,
 	operation: string
 ): Promise<any> {
-	const positionsString = this.getNodeParameter('positions', itemIndex, '') as string;
-	
-	try {
-		const positions = JSON.parse(positionsString) as Record<string, number>;
-		
-		const endpoint = '/api/slides/positions';
-		const body = { positions: positions };
-		
-		const response = await executeApiRequest.call(this, 'POST', endpoint, body);
-		return response;
-	} catch (error) {
-		throw new NodeOperationError(this.getNode(), 'Invalid JSON format for positions. Use format: {"123": 1, "456": 2}');
-	}
+	const positions = parseJson.call(
+		this,
+		this.getNodeParameter('positions', itemIndex, ''),
+		'Slide Positions',
+		itemIndex,
+	);
+
+	return await executeApiRequest.call(this, 'POST', '/api/slides/positions', { positions });
 }

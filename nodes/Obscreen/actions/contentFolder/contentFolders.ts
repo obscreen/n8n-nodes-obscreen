@@ -1,4 +1,6 @@
 import type { IExecuteFunctions, INodeProperties } from 'n8n-workflow';
+import { NodeOperationError } from 'n8n-workflow';
+import { requestWithExtraFields } from '../generic/execute';
 import { executeApiRequest, getResourceId, newResourceLocator, buildApiUrl } from '../../utils';
 export { searchFolders } from './search';
 
@@ -191,47 +193,32 @@ export const contentFolderParameters: INodeProperties[] = [
 
 export async function executeContentFolderOperation(
 	this: IExecuteFunctions,
-	item: any,
 	itemIndex: number,
 	resource: string,
-	operation: string
-): Promise<any[]> {
-	try {
-		const returnData = [];
+	operation: string,
+): Promise<any> {
+	const resourceOperations: Record<string, Function> = {
+		create: createContentFolder,
+		delete: deleteContentFolder,
+		get: getContentFolder,
+		getAll: getAllContentFolders,
+		moveFolderToFolder: moveFolderToFolder,
+		moveContentsToFolder: moveContentsToFolder,
+		update: updateContentFolder,
+	};
 
-		for (let i = 0; i < this.getInputData().length; i++) {
-			const resourceOperations: Record<string, Function> = {
-				create: createContentFolder.bind(this),
-				delete: deleteContentFolder.bind(this),
-				get: getContentFolder.bind(this),
-				getAll: getAllContentFolders.bind(this),
-				moveFolderToFolder: moveFolderToFolder.bind(this),
-				moveContentsToFolder: moveContentsToFolder.bind(this),
-				update: updateContentFolder.bind(this),
-			};
-
-			const operationFunction = resourceOperations[operation];
-			if (!operationFunction) {
-				throw new Error(`The operation "${operation}" is not supported`);
-			}
-
-			const result = await operationFunction(i);
-			returnData.push({
-				json: result,
-				pairedItem: i,
-			});
-		}
-
-		return returnData;
-	} catch (error) {
-		throw error;
+	const operationFunction = resourceOperations[operation];
+	if (!operationFunction) {
+		throw new NodeOperationError(this.getNode(), `The operation "${operation}" is not supported`, { itemIndex });
 	}
+
+	return await operationFunction.call(this, itemIndex, resource, operation);
 }
 
 async function createContentFolder(this: IExecuteFunctions, itemIndex: number): Promise<any> {
 	const name = this.getNodeParameter('name', itemIndex, '') as string;
 	const parentFolderId = this.getNodeParameter('parentFolderId', itemIndex, '') as any;
-	const endpoint = '/api/contents-folders/';
+	const endpoint = '/api/contents/folders/';
 	const body: Record<string, any> = {
 		name,
 	};
@@ -240,18 +227,18 @@ async function createContentFolder(this: IExecuteFunctions, itemIndex: number): 
 		body['parent_folder_id'] = String(getResourceId(parentFolderId));
 	} catch (error) {}
 
-	return await executeApiRequest.call(this, 'POST', endpoint, body);
+	return await requestWithExtraFields.call(this, 'POST', endpoint, body, itemIndex);
 }
 
 async function deleteContentFolder(this: IExecuteFunctions, itemIndex: number): Promise<any> {
 	const folderId = this.getNodeParameter('folderId', itemIndex, '') as any;
-	const endpoint = `/api/contents-folders/${getResourceId(folderId)}`;
-	await executeApiRequest.call(this, 'DELETE', endpoint);
+	const endpoint = `/api/contents/folders/${getResourceId(folderId)}`;
+	await requestWithExtraFields.call(this, 'DELETE', endpoint, {}, itemIndex);
 	return { deleted: true };
 }
 
 async function getAllContentFolders(this: IExecuteFunctions, itemIndex: number): Promise<any> {
-	const endpoint = '/api/contents-folders/';
+	const endpoint = '/api/contents/folders/';
 	return await executeApiRequest.call(this, 'GET', endpoint);
 }
 
@@ -263,7 +250,7 @@ async function moveFolderToFolder(
 ): Promise<any> {
 	const folderId = this.getNodeParameter('folderId', itemIndex, '') as number;
 	const parentFolderId = this.getNodeParameter('parentFolderId', itemIndex, '') as number;
-	const endpoint = `/api/contents-folders/${getResourceId(folderId)}`;
+	const endpoint = `/api/contents/folders/${getResourceId(folderId)}`;
 
 	const body = {
 		parent_folder_id: getResourceId(parentFolderId),
@@ -280,16 +267,16 @@ async function moveContentsToFolder(
 	operation: string
 ): Promise<any> {
 	const contentCollection = this.getNodeParameter('contentCollection', itemIndex, []) as any;
-	const contentIds = contentCollection['contentIds'].map((item: any) => {
+	const contentIds = (contentCollection['contentIds'] ?? []).map((item: any) => {
 		return parseInt(getResourceId(item['contentId']));
 	});
 
 	const parentFolderId = this.getNodeParameter('parentFolderId', itemIndex, '') as number;
-	const endpoint = '/api/contents-folders/move-bulk';
+	const endpoint = '/api/contents/move';
 
 	const body = {
-		entity_ids: contentIds,
-		parent_folder_id: getResourceId(parentFolderId),
+		content_ids: contentIds,
+		folder_id: getResourceId(parentFolderId),
 	};
 
 	const response = await executeApiRequest.call(this, 'POST', endpoint, body);
@@ -306,11 +293,11 @@ async function getContentFolder(this: IExecuteFunctions, itemIndex: number): Pro
 
 	switch (folderInspectMode) {
 		case 'absolutePath':
-			endpoint = `/api/contents-folders/from-path`;
+			endpoint = `/api/contents/folders/from-path`;
 			params.path = path;
 			break;
 		case 'pickFromList':
-			endpoint = `/api/contents-folders/${getResourceId(folderId)}`;
+			endpoint = `/api/contents/folders/${getResourceId(folderId)}`;
 			break;
 	}
 
@@ -324,7 +311,7 @@ async function updateContentFolder(this: IExecuteFunctions, itemIndex: number): 
 	const name = this.getNodeParameter('name', itemIndex, '') as string;
 	const parentFolderId = this.getNodeParameter('parentFolderId', itemIndex, '') as any;
 	
-	const endpoint = `/api/contents-folders/${getResourceId(folderId)}`;
+	const endpoint = `/api/contents/folders/${getResourceId(folderId)}`;
 	const body: Record<string, any> = {
 		name,
 	};
@@ -333,5 +320,5 @@ async function updateContentFolder(this: IExecuteFunctions, itemIndex: number): 
 		body['parent_folder_id'] = String(getResourceId(parentFolderId));
 	} catch (error) {}
 
-	return await executeApiRequest.call(this, 'PUT', endpoint, body);
+	return await requestWithExtraFields.call(this, 'PUT', endpoint, body, itemIndex);
 }

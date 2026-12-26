@@ -1,4 +1,4 @@
-import type { IExecuteFunctions, INodeExecutionData, INodeProperties } from 'n8n-workflow';
+import type { IExecuteFunctions, INodeProperties } from 'n8n-workflow';
 import { NodeOperationError } from 'n8n-workflow';
 import { executeApiRequest } from '../../utils';
 
@@ -29,41 +29,20 @@ export const processParameters: INodeProperties[] = [];
 
 export async function executeProcessOperation(
 	this: IExecuteFunctions,
-	item: INodeExecutionData,
 	itemIndex: number,
 	resource: string,
-	operation: string
-): Promise<INodeExecutionData[]> {
-	try {
-		const returnData = [];
+	operation: string,
+): Promise<any> {
+	const resourceOperations: Record<string, Function> = {
+		refreshPlayer: refreshPlayer,
+	};
 
-		for (let i = 0; i < this.getInputData().length; i++) {
-			const resourceOperations: Record<string, Function> = {
-				refreshPlayer: refreshPlayer.bind(this),
-			};
-
-			const operationFunction = resourceOperations[operation];
-			if (!operationFunction) {
-				throw new NodeOperationError(this.getNode(), `The operation "${operation}" is not supported`);
-			}
-
-			const operationData = await operationFunction.call(this, i, resource, operation);
-			
-			if (Array.isArray(operationData)) {
-				returnData.push(...operationData);
-			} else {
-				returnData.push(operationData);
-			}
-		}
-
-		return returnData.map(data => ({ json: data }));
-	} catch (error) {
-		if (this.continueOnFail()) {
-			return [{ json: { error: error.message }, pairedItem: itemIndex }];
-		} else {
-			throw error;
-		}
+	const operationFunction = resourceOperations[operation];
+	if (!operationFunction) {
+		throw new NodeOperationError(this.getNode(), `The operation "${operation}" is not supported`, { itemIndex });
 	}
+
+	return await operationFunction.call(this, itemIndex, resource, operation);
 }
 
 async function refreshPlayer(
@@ -72,7 +51,7 @@ async function refreshPlayer(
 	resource: string,
 	operation: string
 ): Promise<any> {
-	const endpoint = '/api/processes/player-refresh';
+	const endpoint = '/api/screens/refresh';
 	const response = await executeApiRequest.call(this, 'POST', endpoint);
 
 	return response;

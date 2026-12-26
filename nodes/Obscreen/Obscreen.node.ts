@@ -12,6 +12,22 @@ import { contentFolderOperations, contentFolderParameters, executeContentFolderO
 import { playlistOperations, playlistParameters, executePlaylistOperation, playlistCreateMappingColumns, playlistUpdateMappingColumns, searchPlaylists } from './actions/playlist/playlists';
 import { slideOperations, slideParameters, executeSlideOperation, searchSlides } from './actions/slide/slides';
 import { processOperations, processParameters, executeProcessOperation } from './actions/process/process';
+import { executeGenericOperation, findGenericOperation } from './actions/generic/execute';
+import { genericOperationSelector, genericParameters, withGenericOperations } from './actions/generic/properties';
+import { genericSearches } from './actions/generic/search';
+import { newResourceLocator, toItems, useWorkspace } from './utils';
+
+/** The operations written by hand, which keep the fields of the first versions of the node. */
+const HAND_WRITTEN: Record<
+	string,
+	(this: IExecuteFunctions, itemIndex: number, resource: string, operation: string) => Promise<any>
+> = {
+	contents: executeContentOperation,
+	contentFolders: executeContentFolderOperation,
+	playlists: executePlaylistOperation,
+	slides: executeSlideOperation,
+	process: executeProcessOperation,
+};
 
 export class Obscreen implements INodeType {
 	description: INodeTypeDescription = {
@@ -41,6 +57,18 @@ export class Obscreen implements INodeType {
 				noDataExpression: true,
 				options: [
 					{
+						name: 'Authentication',
+						value: 'authentication',
+					},
+					{
+						name: 'Broadcast',
+						value: 'broadcasts',
+					},
+					{
+						name: 'Client',
+						value: 'clients',
+					},
+					{
 						name: 'Content',
 						value: 'contents',
 					},
@@ -49,32 +77,129 @@ export class Obscreen implements INodeType {
 						value: 'contentFolders',
 					},
 					{
+						name: 'License',
+						value: 'license',
+					},
+					{
+						name: 'Map Zone',
+						value: 'zones',
+					},
+					{
+						name: 'Notification',
+						value: 'notifications',
+					},
+					{
 						name: 'Playlist',
 						value: 'playlists',
+					},
+					{
+						name: 'Plugin',
+						value: 'plugins',
 					},
 					{
 						name: 'Process',
 						value: 'process',
 					},
 					{
+						name: 'Profile',
+						value: 'profile',
+					},
+					{
+						name: 'Screen',
+						value: 'screens',
+					},
+					{
+						name: 'Screen Folder',
+						value: 'screenFolders',
+					},
+					{
+						name: 'Search',
+						value: 'search',
+					},
+					{
+						name: 'Setting',
+						value: 'settings',
+					},
+					{
+						name: 'Single Sign-On',
+						value: 'sso',
+					},
+					{
 						name: 'Slide',
 						value: 'slides',
+					},
+					{
+						name: 'System',
+						value: 'system',
+					},
+					{
+						name: 'Team',
+						value: 'teams',
+					},
+					{
+						name: 'User',
+						value: 'users',
+					},
+					{
+						name: 'User Folder',
+						value: 'userFolders',
+					},
+					{
+						name: 'Workspace',
+						value: 'workspaces',
 					},
 				],
 				default: 'contents',
 			},
 			// Dynamic operation options based on resource selection
-			...contentOperations,
+			...withGenericOperations('contents', contentOperations),
 			...contentFolderOperations,
-			...playlistOperations,
-			...slideOperations,
+			...withGenericOperations('playlists', playlistOperations),
+			...withGenericOperations('slides', slideOperations),
 			...processOperations,
+			genericOperationSelector('authentication'),
+			genericOperationSelector('broadcasts'),
+			genericOperationSelector('clients'),
+			genericOperationSelector('license'),
+			genericOperationSelector('zones'),
+			genericOperationSelector('notifications'),
+			genericOperationSelector('plugins'),
+			genericOperationSelector('profile'),
+			genericOperationSelector('screens'),
+			genericOperationSelector('screenFolders'),
+			genericOperationSelector('search'),
+			genericOperationSelector('settings'),
+			genericOperationSelector('sso'),
+			genericOperationSelector('system'),
+			genericOperationSelector('teams'),
+			genericOperationSelector('users'),
+			genericOperationSelector('userFolders'),
+			genericOperationSelector('workspaces'),
 			// Dynamic parameters based on resource and operation selections
 			...contentParameters,
 			...contentFolderParameters,
 			...playlistParameters,
 			...slideParameters,
 			...processParameters,
+			...genericParameters,
+			{
+				displayName: 'Options',
+				name: 'options',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				options: [
+					{
+						...newResourceLocator({
+							displayName: 'Workspace',
+							name: 'workspace',
+							label: 'workspace',
+							searchListMethod: 'searchWorkspaces',
+						}),
+						description: 'The workspace to work in, the default one of the API key when omitted',
+					},
+				],
+			},
 		],
 	};
 
@@ -85,6 +210,7 @@ export class Obscreen implements INodeType {
 			searchContentTypes,
 			searchSlides,
 			searchFolders,
+			...genericSearches,
 		},
 		resourceMapping: {
 			playlistCreateMappingColumns,
@@ -102,30 +228,22 @@ export class Obscreen implements INodeType {
 			try {
 				const operation = this.getNodeParameter('operation', i, 'get') as string;
 
-				let operationResult: INodeExecutionData[];
+				useWorkspace.call(this, i);
 
-				switch (resource) {
-					case 'contents':
-						operationResult = await executeContentOperation.call(this, items[i], i, resource, operation);
-						break;
-					case 'contentFolders':
-						operationResult = await executeContentFolderOperation.call(this, items[i], i, resource, operation);
-						break;
-					case 'playlists':
-						operationResult = await executePlaylistOperation.call(this, items[i], i, resource, operation);
-						break;
-					case 'slides':
-						operationResult = await executeSlideOperation.call(this, items[i], i, resource, operation);
-						break;
-					case 'process':
-						operationResult = await executeProcessOperation.call(this, items[i], i, resource, operation);
-						break;
-					default:
-						throw new NodeOperationError(this.getNode(), `The resource "${resource}" is not supported`);
+				const generic = findGenericOperation(resource, operation);
+				let result: any;
+
+				if (generic) {
+					result = await executeGenericOperation.call(this, generic, i);
+				} else if (HAND_WRITTEN[resource]) {
+					result = await HAND_WRITTEN[resource].call(this, i, resource, operation);
+				} else {
+					throw new NodeOperationError(this.getNode(), `The resource "${resource}" is not supported`, {
+						itemIndex: i,
+					});
 				}
 
-				// Add all results to returnData
-				returnData.push(...operationResult);
+				returnData.push(...toItems(result, i));
 			} catch (error) {
 				if (this.continueOnFail()) {
 					returnData.push({
